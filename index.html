@@ -227,6 +227,11 @@ function tierPts(v){let p=0;tiers().forEach(t=>{if(v>=t.min&&t.min>0)p=Math.max(
 const brl=v=>{v=Number(v||0);const f=Math.abs(v-Math.round(v))<0.005?0:2;return 'R$ '+v.toLocaleString('pt-BR',{minimumFractionDigits:f,maximumFractionDigits:2})};
 const numFmt=v=>Number(v||0).toLocaleString('pt-BR',{maximumFractionDigits:2});
 const tiersText=()=>tiers().map(t=>`${brl(t.min)} → bônus ${brl(t.pts)}`).join(' • ');
+function winnerOf(m){
+  const ov=cfg&&cfg.winners&&cfg.winners[m];
+  if(ov){const x=stats(m).find(t=>t.id===ov);if(x)return x;const b=barbers.find(t=>t.id===ov);if(b)return{id:b.id,name:b.name,dp:0,tp:0,manual:true}}
+  return leader(m);
+}
 function leader(m){const l=stats(m).sort((a,b)=>b.dp-a.dp||b.tp-a.tp||a.name.localeCompare(b.name))[0];return(l&&(l.dp>0||l.tp>0))?l:null}
 function medal(n){
   const c={1:['#f7dc7a','#c9a227','#7a5f08'],2:['#f0f2f4','#aab1b8','#69737b'],3:['#efc39a','#b87333','#6d4116']}[n];
@@ -339,7 +344,7 @@ function render(){
   if(!prof.role)return renderPending();
   if(!cfg)return app.innerHTML=header()+'<div class="card note">Carregando…</div>';
   const adm=isA()&&!preview;
-  if(demoM&&isA()&&!preview){const L=leader(demoM);if(L){renderSplash({m:demoM,bid:L.id,name:L.name,pts:L.dp},true);return}demoM=null}
+  if(demoM&&isA()&&!preview){const L=winnerOf(demoM);if(L){renderSplash({m:demoM,bid:L.id,name:L.name,pts:L.dp},true);return}demoM=null}
   if(cfg.splash&&cfg.splash.bid&&!splashSeen&&(!isA()||preview)){renderSplash(cfg.splash,false);return}
   const barberTabs=[],adminTabs=['barbers','users','cfg'];
   if(!tab||(adm&&barberTabs.includes(tab))||(!adm&&(adminTabs.includes(tab)||tab==='launch')))tab='total';
@@ -379,16 +384,30 @@ function renderLock(k){
   const m=msgs[new Date().getDate()%msgs.length];const n=daysLeft();
   return `<div class="card lock"><div class="big">🔒</div><div class="msg">${esc(m)}</div><span class="cd">${k===curKey()?'REVELAÇÃO EM '+n+' DIA'+(n>1?'S':''):'EM BREVE'}</span></div>`;
 }
+function changeCard(){
+  const cur=(cfg.winners&&cfg.winners[vm])||'';
+  return `<div class="card"><b>✏️ Mudar o destaque de ${esc(mlabel(vm))}</b>
+   <p class="note">Por padrão é quem somou mais pontos. Se quiser outro barbeiro, escolha aqui. Para mudar de mês, use os botões de mês acima.</p>
+   <select id="wsel"><option value="">Automático (quem tem mais pontos)</option>${barbers.map(b=>`<option value="${esc(b.id)}" ${b.id===cur?'selected':''}>${esc(b.name)}</option>`).join('')}</select></div>`;
+}
+function bindChange(el){
+  const w=el.querySelector('#wsel');if(!w)return;
+  w.onchange=async()=>{
+    const m={...(cfg.winners||{})};if(w.value)m[vm]=w.value;else delete m[vm];
+    const{error}=await sb.from('config').update({winners:m}).eq('id',1);
+    if(error)return fail(error);await loadCore();render();toast('Destaque atualizado ✅');
+  };
+}
 function relCard(){
-  const L=leader(vm);const on_=(cfg.released||[]).includes(vm);
+  const L=winnerOf(vm);const on_=(cfg.released||[]).includes(vm);
   return `<div class="card" style="border:2px solid var(--gold)"><b>🎉 Destaque de ${esc(mlabel(vm))}</b>
-   <p class="note">${L?`Líder agora: <b>${esc(L.name)}</b> com ${L.dp} ponto${L.dp===1?'':'s'} (${brl(L.tp)} no total).`:'Ainda sem valores neste mês.'}<br>Status: <b>${on_?'✅ liberado para todos':'🔒 escondido dos barbeiros'}</b></p>
+   <p class="note">${L?`${L.manual?'Destaque escolhido por você':'Líder agora'}: <b>${esc(L.name)}</b>${L.manual?'':` com ${L.dp} ponto${L.dp===1?'':'s'} (${brl(L.tp)} no total)`}.`:'Ainda sem valores neste mês.'}<br>Status: <b>${on_?'✅ liberado para todos':'🔒 escondido dos barbeiros'}</b></p>
    ${on_?'<button class="btn red" id="relx">Esconder de novo</button>':'<button class="btn gold" id="relgo">🎉 Liberar destaque para todos</button>'}
    <button class="btn ghost" id="relpv">👁 Ver a tela de parabéns</button></div>`;
 }
 function bindRel(el){
   on(el,'relgo',async()=>{
-    const L=leader(vm);if(!L){toast('Ainda não há pontos neste mês');return}
+    const L=winnerOf(vm);if(!L){toast('Ainda não há pontos neste mês');return}
     if(!confirm('Liberar o destaque de '+mlabel(vm)+' ('+L.name+') para TODOS?'))return;
     const rel=[...new Set([...(cfg.released||[]),vm])];
     const{error}=await sb.from('config').update({splash:{m:vm,bid:L.id,name:L.name,pts:L.dp},released:rel}).eq('id',1);
@@ -399,7 +418,7 @@ function bindRel(el){
     const{error}=await sb.from('config').update({splash:null,released:rel}).eq('id',1);
     if(error)return fail(error);await loadCore();await loadRank(vm);render();toast('Destaque escondido de novo');
   });
-  on(el,'relpv',()=>{if(!leader(vm)){toast('Ainda não há pontos neste mês');return}demoM=vm;render()});
+  on(el,'relpv',()=>{if(!winnerOf(vm)){toast('Ainda não há pontos neste mês');return}demoM=vm;render()});
 }
 function renderRank(el,k,adm){
   const d=ranks[vm];
@@ -424,18 +443,19 @@ function renderRank(el,k,adm){
     <div class="h2">Como o destaque é calculado</div><div class="card note">Em cada ranking (Serviços Extras, Assinaturas, Produtos, Metagram, Pódium e Taxa de Retorno): <b>1º lugar ganha 2 pontos</b> e <b>2º lugar ganha 1 ponto</b>. Quem somar mais pontos é o Barbeiro Destaque. Em caso de empate, vence quem fez mais reais no total (serviços + produtos). Quem está com zero num ranking não pontua nele.</div>`;
   }
   const ban=(adm&&d.locked)?`<div class="banner">🔒 Os barbeiros NÃO estão vendo este ranking agora. Só você vê.</div>`:'';
-  const win=(vm!==curKey()&&list[0]&&list[0].p>0&&k==='total')?`<div class="banner">🎉 Destaque de ${esc(mlabel(vm))}: <b>${esc(list[0].s.name)}</b>!</div>`:'';
+  const WN=winnerOf(vm);
+  const win=(vm!==curKey()&&WN&&k==='total')?`<div class="banner">🎉 Destaque de ${esc(mlabel(vm))}: <b>${esc(WN.name)}</b>!</div>`:'';
   const curLock=bview?renderLock(curKey()):'';
   const calcH=bview?`<div class="h2">Como foi o cálculo de ${esc(mlabel(vm))}</div>`:'';
-  el.innerHTML=heroPrev()+curLock+(adm&&k==='total'?relCard():'')+calcH+ban+win+`<div class="podium">${pod}</div>${rows?`<div class="h2">Classificação geral</div><input id="flt" placeholder="🔎 Filtrar barbeiro" value="${esc(fltText)}" style="margin-bottom:6px"><div id="rows">${rows}</div>`:''}${extra}${hallHTML(adm)}`;
+  el.innerHTML=heroPrev()+curLock+(adm&&k==='total'?relCard()+changeCard():'')+calcH+ban+win+`<div class="podium">${pod}</div>${rows?`<div class="h2">Classificação geral</div><input id="flt" placeholder="🔎 Filtrar barbeiro" value="${esc(fltText)}" style="margin-bottom:6px"><div id="rows">${rows}</div>`:''}${extra}${hallHTML(adm)}`;
   bindWins(el);
-  if(adm&&k==='total')bindRel(el);
+  if(adm&&k==='total'){bindRel(el);bindChange(el)}
   const fl=el.querySelector('#flt');
   if(fl){const ap=()=>{const q=fl.value.trim().toLowerCase();fltText=fl.value;el.querySelectorAll('#rows .row').forEach(r=>{r.style.display=(!q||(r.dataset.nm||'').includes(q))?'':'none'})};fl.oninput=ap;ap()}
 }
 function photoHTML(b){return b&&b.photo?`<img src="${esc(b.photo)}" alt="" style="width:100%;height:100%;object-fit:cover">`:esc(((b&&b.name)||'?').trim().charAt(0).toUpperCase())}
 function heroPrev(){
-  const pk=prevKey(),L=leader(pk);
+  const pk=prevKey(),L=winnerOf(pk);
   if(!L)return '';
   const b=barbers.find(x=>x.id===L.id)||{name:L.name},w=Number(b.wins)||0;
   return `<div class="card hero"><div class="hk">🏆 Barbeiro Destaque de ${esc(mlabel(pk))}</div>${crownSvg()}
@@ -466,7 +486,7 @@ function renderSplash(L,demo){
   app.innerHTML=header()+`<div class="splash">${cf}${crownSvg()}
    <div class="ph">${ph?`<img src="${esc(ph)}" alt="">`:esc((L.name||'?').trim().charAt(0).toUpperCase())}</div>
    <div class="pk">PARABÉNS!</div><div class="pn">${esc(L.name)}</div>
-   <div class="ps">Barbeiro destaque de ${esc(mlabel(L.m))}</div><div class="pp">🏆 ${numFmt(L.pts)} pontos</div>${b&&Number(b.wins)>0?`<div class="ps" style="margin-top:14px">🏅 ${b.wins} ${Number(b.wins)===1?'vez':'vezes'} Barbeiro Destaque</div>`:''}
+   <div class="ps">Barbeiro destaque de ${esc(mlabel(L.m))}</div>${Number(L.pts)>0?`<div class="pp">🏆 ${numFmt(L.pts)} pontos</div>`:''}${b&&Number(b.wins)>0?`<div class="ps" style="margin-top:14px">🏅 ${b.wins} ${Number(b.wins)===1?'vez':'vezes'} Barbeiro Destaque</div>`:''}
    <div class="pm">Parabéns pelo desempenho, dedicação e talento! Você fez a Alta Performance Gold Barber brilhar este mês. 👏✨</div>
    <button class="btn gold" id="spb">${demo?'Voltar':'Ver o ranking'}</button></div>`;
   on(app,'spb',()=>{if(demo)demoM=null;else splashSeen=true;render()});
