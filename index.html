@@ -147,6 +147,8 @@ summary small{color:var(--mute);font-weight:600}
 .gg .gn{font-size:12px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tht{height:26px;background:#f1eee6;border-radius:999px;overflow:hidden}
 .tht i{display:flex;align-items:center;justify-content:flex-end;height:100%;border-radius:999px;color:#fff;font-weight:800;font-size:12px;padding-right:9px;min-width:38px;transform-origin:left;animation:grow .9s cubic-bezier(.2,.8,.2,1) both}
+.coach{background:#fff8dc;border:1px dashed var(--gold);border-radius:12px;padding:12px 14px;font-weight:700;font-size:14px;line-height:1.45;margin-top:14px}
+.coach.big{margin:6px 0 0;padding:18px 16px;font-size:15px;text-align:center}
 .hero{text-align:center;border:2px solid var(--gold);background:linear-gradient(180deg,#fff6cf,#fff);padding:20px 14px}
 .hero .hk{font-size:11px;letter-spacing:2px;font-weight:800;color:var(--mute);text-transform:uppercase}
 .hero .crown{width:92px;margin:10px auto -24px;display:block;position:relative;z-index:2;animation:flt 3s ease-in-out infinite;filter:drop-shadow(0 4px 6px rgba(120,90,0,.35))}
@@ -568,9 +570,17 @@ const PAL=['#c9a227','#1e88e5','#e0245e','#2e9d6b','#8e44ad','#f39c12','#16a5a5'
 const colOf=id=>PAL[Math.max(0,barbers.findIndex(b=>b.id===id))%PAL.length];
 const brl0=v=>'R$ '+Math.round(v||0).toLocaleString('pt-BR');
 const fst=n=>String(n||'').trim().split(/\s+/)[0];
+let msgSeed=(()=>{try{const n=(parseInt(localStorage.getItem('gb_msg')||'0',10)||0)+1;localStorage.setItem('gb_msg',String(n));return n}catch(e){return Math.floor(Math.random()*1000)}})();
+const SUBS_MSGS=['🤔 Você tá esperando o quê para começar a vender assinatura logo? Não quer aumentar o pote, não?','💰 Assinatura vendida é pote maior, e o pote é o que a gente divide. Bora oferecer hoje!','🚀 Ainda zero assinaturas. Todo cliente que senta na sua cadeira é uma chance de virar assinante. Oferece!','🏆 Quem vende assinatura enche o pote e sobe no Destaque do Mês. Quer ser o primeiro a pontuar?'];
+const POD_MSGS=['💎 O Pódium sobe quanto mais assinantes você atende. Cuide bem de cada um e fidelize!','🤝 Assinante bem atendido volta sempre. Capricha no atendimento e leva o Pódium lá pra cima!','📈 Quanto mais assinantes na sua cadeira, maior o seu Pódium. Trate cada assinante como VIP e chame pelo nome!','⭐ Fidelizar assinante é o caminho do Pódium: atendimento Gold hoje, assinante de novo amanhã.'];
+const RET_MSGS=['✨ Siga o padrão Gold em todo atendimento: cliente encantado volta, e cada retorno sobe a sua taxa!','🔁 Retorno se ganha no detalhe: atendimento top, acabamento perfeito e já deixe o próximo horário marcado!','🥇 Padrão Gold é cliente fiel. Faça o cliente querer voltar e a sua taxa de retorno só sobe.','💬 Pergunte como o cliente gostou e convide para voltar. Fidelizar mantém a taxa lá em cima!'];
+const pickMsg=a=>a[msgSeed%a.length];
+let coachOn=false;
+const coachHTML=a=>coachOn?`<div class="coach">${esc(pickMsg(a))}</div>`:'';
 const NOCHART='<div class="note" style="text-align:center;padding:20px 0">Ainda sem dados neste mês.</div>';
-const chartBox=(ic,t,sub,body)=>`<div class="card chart"><div class="ct">${ic} ${t}</div><div class="cs">${sub}</div>${body}</div>`;
+const chartBox=(ic,t,sub,body,ex)=>`<div class="card chart"><div class="ct">${ic} ${t}</div><div class="cs">${sub}</div>${body}${ex||''}</div>`;
 function chartsHTML(meId){
+  coachOn=!isA()||preview;
   const st=stats(curKey());
   if(!st.length)return '<div class="card note">Sem dados ainda.</div>';
   const by=f=>[...st].sort((a,b)=>f(b)-f(a)||a.name.localeCompare(b.name));
@@ -581,15 +591,15 @@ function chartsHTML(meId){
    out+=chartBox('✂️','Serviços extras','Quanto cada barbeiro fez em serviços extras',L.some(x=>x.ep>0)?L.map((x,i)=>`<div class="hb${me(x)}"><div class="hn">${nm(x)}</div><div class="hbt"><i style="width:${Math.max(2,x.ep/mx*100)}%;background:linear-gradient(90deg,${colOf(x.id)},${colOf(x.id)}aa);animation-delay:${i*90}ms"></i></div><div class="hv">${brl(x.ep)}</div></div>`).join(''):NOCHART)}
   {const L=by(x=>x.sq).filter(x=>x.sq>0),tot=L.reduce((a,x)=>a+x.sq,0),C=251.33;let off=0;
    const seg=L.map((x,i)=>{const len=x.sq/tot*C;const c=`<circle class="dseg" cx="60" cy="60" r="40" fill="none" stroke="${colOf(x.id)}" stroke-width="18" stroke-dasharray="${len.toFixed(2)} ${(C-len).toFixed(2)}" stroke-dashoffset="${(-off).toFixed(2)}" transform="rotate(-90 60 60)" style="animation-delay:${i*150}ms"/>`;off+=len;return c}).join('');
-   out+=chartBox('💳','Assinaturas','Fatia de cada barbeiro nas assinaturas vendidas',tot?`<div class="dn-wrap"><svg viewBox="0 0 120 120" class="donut"><circle cx="60" cy="60" r="40" fill="none" stroke="#efece4" stroke-width="18"/>${seg}<text x="60" y="60" text-anchor="middle" class="dt1">${tot}</text><text x="60" y="75" text-anchor="middle" class="dt2">vendas</text></svg><div class="dl">${L.map(x=>`<div><i style="background:${colOf(x.id)}"></i><span>${nm(x)}</span><b>${x.sq} · ${Math.round(x.sq/tot*100)}%</b></div>`).join('')}</div></div>`:NOCHART)}
+   out+=chartBox('💳','Assinaturas','Fatia de cada barbeiro nas assinaturas vendidas',tot?`<div class="dn-wrap"><svg viewBox="0 0 120 120" class="donut"><circle cx="60" cy="60" r="40" fill="none" stroke="#efece4" stroke-width="18"/>${seg}<text x="60" y="60" text-anchor="middle" class="dt1">${tot}</text><text x="60" y="75" text-anchor="middle" class="dt2">vendas</text></svg><div class="dl">${L.map(x=>`<div><i style="background:${colOf(x.id)}"></i><span>${nm(x)}</span><b>${x.sq} · ${Math.round(x.sq/tot*100)}%</b></div>`).join('')}</div></div>`:(coachOn?`<div class="coach big">${esc(pickMsg(SUBS_MSGS))}</div>`:NOCHART))}
   {const L=by(x=>x.pq),mx=Math.max(...L.map(x=>x.pq),1);
    out+=chartBox('🧴','Produtos','Quanto cada barbeiro vendeu em produtos',L.some(x=>x.pq>0)?`<div class="cols">${L.map((x,i)=>`<div class="col${me(x)}"><div class="cv">${brl0(x.pq)}</div><div class="cw"><div class="cb" style="height:${Math.max(2,x.pq/mx*100)}%;background:linear-gradient(180deg,${colOf(x.id)},${colOf(x.id)}88);animation-delay:${i*90}ms"></div></div><div class="cn">${esc(fst(x.name))}</div></div>`).join('')}</div>`:NOCHART)}
   {const L=by(x=>x.rq);
    out+=chartBox('📸','Metagram','Reels postados por cada barbeiro',L.some(x=>x.rq>0)?L.map(x=>`<div class="rl${me(x)}"><div class="hn">${nm(x)}</div><div class="rd">${Array.from({length:Math.min(x.rq,14)},(_,k)=>`<span style="animation-delay:${k*55}ms">📸</span>`).join('')}${x.rq>14?`<b>+${x.rq-14}</b>`:''}</div><div class="hv">${x.rq}</div></div>`).join(''):NOCHART)}
   {const L=by(x=>x.pod),C=188.5;
-   out+=chartBox('🏅','Pódium','% de clientes assinantes (o ADM preenche no fim do mês)',L.some(x=>x.pod>0)?`<div class="gg-grid">${L.map((x,i)=>{const len=Math.min(100,x.pod)/100*C;return `<div class="gg${me(x)}"><svg viewBox="0 0 80 80"><circle cx="40" cy="40" r="30" fill="none" stroke="#efece4" stroke-width="9"/><circle class="arc" cx="40" cy="40" r="30" fill="none" stroke="${colOf(x.id)}" stroke-width="9" stroke-linecap="round" stroke-dasharray="${len.toFixed(1)} ${(C-len).toFixed(1)}" transform="rotate(-90 40 40)" style="animation-delay:${i*120}ms"/><text x="40" y="45" text-anchor="middle" class="gv">${numFmt(x.pod)}%</text></svg><div class="gn">${nm(x)}</div></div>`}).join('')}</div>`:'<div class="note" style="text-align:center;padding:20px 0">Aguardando o ADM preencher no fim do mês.</div>')}
+   out+=chartBox('🏅','Pódium','% de clientes assinantes (o ADM preenche no fim do mês)',L.some(x=>x.pod>0)?`<div class="gg-grid">${L.map((x,i)=>{const len=Math.min(100,x.pod)/100*C;return `<div class="gg${me(x)}"><svg viewBox="0 0 80 80"><circle cx="40" cy="40" r="30" fill="none" stroke="#efece4" stroke-width="9"/><circle class="arc" cx="40" cy="40" r="30" fill="none" stroke="${colOf(x.id)}" stroke-width="9" stroke-linecap="round" stroke-dasharray="${len.toFixed(1)} ${(C-len).toFixed(1)}" transform="rotate(-90 40 40)" style="animation-delay:${i*120}ms"/><text x="40" y="45" text-anchor="middle" class="gv">${numFmt(x.pod)}%</text></svg><div class="gn">${nm(x)}</div></div>`}).join('')}</div>`:'<div class="note" style="text-align:center;padding:20px 0">Aguardando o ADM preencher no fim do mês.</div>',coachHTML(POD_MSGS))}
   {const L=by(x=>x.ret);
-   out+=chartBox('🔁','Taxa de retorno','% de clientes que voltaram (o ADM preenche no fim do mês)',L.some(x=>x.ret>0)?L.map((x,i)=>`<div class="th${me(x)}"><div class="hn">${nm(x)}</div><div class="tht"><i style="width:${Math.max(8,Math.min(100,x.ret))}%;background:linear-gradient(90deg,#f39c12,#2e9d6b);animation-delay:${i*90}ms">${numFmt(x.ret)}%</i></div></div>`).join(''):'<div class="note" style="text-align:center;padding:20px 0">Aguardando o ADM preencher no fim do mês.</div>')}
+   out+=chartBox('🔁','Taxa de retorno','% de clientes que voltaram (o ADM preenche no fim do mês)',L.some(x=>x.ret>0)?L.map((x,i)=>`<div class="th${me(x)}"><div class="hn">${nm(x)}</div><div class="tht"><i style="width:${Math.max(8,Math.min(100,x.ret))}%;background:linear-gradient(90deg,#f39c12,#2e9d6b);animation-delay:${i*90}ms">${numFmt(x.ret)}%</i></div></div>`).join(''):'<div class="note" style="text-align:center;padding:20px 0">Aguardando o ADM preencher no fim do mês.</div>',coachHTML(RET_MSGS))}
   return out;
 }
 function renderMine(el){
