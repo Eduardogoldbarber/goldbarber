@@ -273,7 +273,7 @@ async function afterLogin(){
   try{
     await loadProfile();
     if(!prof||!prof.role){render();return}
-    await loadCore();vm=defaultView();await loadRank(vm);if(prevKey()!==vm)await loadRank(prevKey());await loadMine();
+    await loadCore();vm=isA()?defaultView():prevKey();await loadRank(vm);if(prevKey()!==vm)await loadRank(prevKey());await loadMine();
     tab='total';render();
   }catch(e){
     console.error(e);
@@ -342,15 +342,15 @@ function render(){
   if(demoM&&isA()&&!preview){const L=leader(demoM);if(L){renderSplash({m:demoM,bid:L.id,name:L.name,pts:L.dp},true);return}demoM=null}
   if(cfg.splash&&cfg.splash.bid&&!splashSeen&&(!isA()||preview)){renderSplash(cfg.splash,false);return}
   const barberTabs=[],adminTabs=['barbers','users','cfg'];
-  if(!tab||(adm&&barberTabs.includes(tab))||(!adm&&adminTabs.includes(tab)))tab='total';
-  if(!vm)vm=defaultView();
+  if(!tab||(adm&&barberTabs.includes(tab))||(!adm&&(adminTabs.includes(tab)||tab==='launch')))tab='total';
+  if(!adm)vm=prevKey();else if(!vm)vm=defaultView();
   const T=(k,l,x)=>`<button class="tab ${x?'adm ':''}${tab===k?'on':''}" data-t="${k}">${l}</button>`;
   const t=adm
     ?T('total','🏆 Destaque do Mês')+T('mine','📊 Painel')+T('launch','➕ Lançar',1)+T('barbers','👥 Barbeiros',1)+T('users','👤 Usuários',1)+T('cfg','⚙️ Configurar',1)
-    :T('launch','➕ Lançar')+T('total','🏆 Destaque do Mês')+T('mine','📊 Meu painel');
+    :T('total','🏆 Destaque do Mês')+T('mine','📊 Meu painel');
   const inRank=tab in CATS;
   let chips='';
-  if(inRank&&months.length>1)chips=`<div class="chips">`+months.map(k=>`<button class="chip ${k===vm?'on':''}" data-m="${k}">${mlabel(k)}</button>`).join('')+`</div>`;
+  if(inRank&&adm&&months.length>1)chips=`<div class="chips">`+months.map(k=>`<button class="chip ${k===vm?'on':''}" data-m="${k}">${mlabel(k)}</button>`).join('')+`</div>`;
   let pv='';
   if(preview)pv=`<div class="banner">👁 <b>Prévia:</b> assim os barbeiros (perfil B) veem o app.
     <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px"><button class="chip ${pvForce==='lock'?'on':''}" id="pvl">🔒 Simular última semana</button><button class="chip ${pvForce==='open'?'on':''}" id="pvo">🏅 Simular ranking aberto</button><button class="chip ${!pvForce?'on':''}" id="pvr">📅 Hoje (real)</button></div></div>`;
@@ -361,7 +361,7 @@ function render(){
   app.querySelectorAll('.tab').forEach(b=>b.onclick=()=>openTab(b.dataset.t));
   app.querySelectorAll('.chip[data-m]').forEach(b=>b.onclick=async()=>{vm=b.dataset.m;await loadRank(vm);render()});
   on(app,'lo',logout);
-  on(app,'pvb',()=>{preview=true;pvForce=null;splashSeen=false;tab='launch';openTab('launch')});
+  on(app,'pvb',()=>{preview=true;pvForce=null;splashSeen=false;tab='total';openTab('total')});
   on(app,'pvx',()=>{preview=false;pvForce=null;tab='total';openTab('total')});
   on(app,'pvl',()=>{pvForce='lock';render()});on(app,'pvo',()=>{pvForce='open';render()});on(app,'pvr',()=>{pvForce=null;render()});
   const body=document.getElementById('body');
@@ -404,9 +404,7 @@ function bindRel(el){
 function renderRank(el,k,adm){
   const d=ranks[vm];
   if(!d){el.innerHTML='<div class="card note">Carregando…</div>';return}
-  const unrel=!(cfg.released||[]).includes(vm);
-  const showLock=k==='total'&&(preview?(pvForce?pvForce==='lock':unrel):(!isA()&&unrel));
-  if(showLock){el.innerHTML=heroPrev()+hallHTML()+renderLock(vm);bindWins(el);return}
+  const bview=!isA()||preview;
   const c=CATS[k],F=c.money?numFmt:(c.fmt||(v=>v)),U=c.money?'reais':(c.unit||'pts');
   const list=stats(vm).map(s=>({s,p:c.pts(s)})).sort((a,b)=>b.p-a.p||(k==='total'?b.s.tp-a.s.tp:0)||a.s.name.localeCompare(b.s.name));
   const pod=[0,1,2].map(i=>{
@@ -427,7 +425,9 @@ function renderRank(el,k,adm){
   }
   const ban=(adm&&d.locked)?`<div class="banner">🔒 Os barbeiros NÃO estão vendo este ranking agora. Só você vê.</div>`:'';
   const win=(vm!==curKey()&&list[0]&&list[0].p>0&&k==='total')?`<div class="banner">🎉 Destaque de ${esc(mlabel(vm))}: <b>${esc(list[0].s.name)}</b>!</div>`:'';
-  el.innerHTML=heroPrev()+(adm&&k==='total'?relCard():'')+ban+win+`<div class="podium">${pod}</div>${rows?`<div class="h2">Classificação geral</div><input id="flt" placeholder="🔎 Filtrar barbeiro" value="${esc(fltText)}" style="margin-bottom:6px"><div id="rows">${rows}</div>`:''}${extra}${hallHTML()}`;
+  const curLock=bview?renderLock(curKey()):'';
+  const calcH=bview?`<div class="h2">Como foi o cálculo de ${esc(mlabel(vm))}</div>`:'';
+  el.innerHTML=heroPrev()+curLock+(adm&&k==='total'?relCard():'')+calcH+ban+win+`<div class="podium">${pod}</div>${rows?`<div class="h2">Classificação geral</div><input id="flt" placeholder="🔎 Filtrar barbeiro" value="${esc(fltText)}" style="margin-bottom:6px"><div id="rows">${rows}</div>`:''}${extra}${hallHTML(adm)}`;
   bindWins(el);
   if(adm&&k==='total')bindRel(el);
   const fl=el.querySelector('#flt');
@@ -437,15 +437,18 @@ function photoHTML(b){return b&&b.photo?`<img src="${esc(b.photo)}" alt="" style
 function heroPrev(){
   const pk=prevKey(),L=leader(pk);
   if(!L)return '';
-  const rel=(cfg.released||[]).includes(pk),adm=isA()&&!preview;
-  if(!rel&&!adm)return '';
   const b=barbers.find(x=>x.id===L.id)||{name:L.name},w=Number(b.wins)||0;
   return `<div class="card hero"><div class="hk">🏆 Barbeiro Destaque de ${esc(mlabel(pk))}</div>${crownSvg()}
    <div class="hphc">${photoHTML(b)}</div><div class="hn2">${esc(L.name)}</div>
-   ${w>0||adm?`<div class="hw">🏅 ${w} ${w===1?'vez':'vezes'} Barbeiro Destaque</div>`:''}
-   ${adm?`<div class="hadm">${rel?'':'<div class="note">🔒 Ainda escondido dos barbeiros. Libere o destaque abaixo.</div>'}<label>Quantas vezes ele ganhou (só você edita)</label><input type="number" inputmode="numeric" min="0" data-win="${esc(L.id)}" value="${w}"></div>`:''}</div>`;
+   ${w>0?`<div class="hw">🏅 ${w} ${w===1?'vez':'vezes'} Barbeiro Destaque</div>`:''}
+</div>`;
 }
-function hallHTML(){
+function hallHTML(edit){
+  if(edit){
+    if(!barbers.length)return '';
+    const l=[...barbers].sort((a,b)=>(Number(b.wins)||0)-(Number(a.wins)||0)||a.name.localeCompare(b.name));
+    return `<div class="h2">🏅 Quantas vezes cada um foi Barbeiro Destaque</div><div class="card" style="padding:6px 14px"><p class="note">Só você edita. Os barbeiros veem esse número no Hall da fama.</p>`+l.map(b=>`<div class="hall"><div class="avatar" style="width:40px;height:40px;font-size:16px">${photoHTML(b)}</div><div class="nm">${esc(b.name)}</div><input type="number" inputmode="numeric" min="0" data-win="${esc(b.id)}" value="${Number(b.wins)||0}" style="width:76px;text-align:center" aria-label="Vezes destaque"></div>`).join('')+`</div>`;
+  }
   const l=barbers.filter(b=>(Number(b.wins)||0)>0).sort((a,b)=>b.wins-a.wins||a.name.localeCompare(b.name));
   if(!l.length)return '';
   return `<div class="h2">🏅 Hall da fama</div><div class="card" style="padding:6px 14px">`+l.map(b=>`<div class="hall"><div class="avatar" style="width:40px;height:40px;font-size:16px">${photoHTML(b)}</div><div class="nm">${esc(b.name)}</div><b>${b.wins}×</b></div>`).join('')+`</div>`;
@@ -573,6 +576,7 @@ function renderMine(el){
   const A=isA()&&!preview;
   const mb=A?null:myBarber();
   let head='';
+  if(!A&&!mb)head='<div class="card note">Seu nome ainda não foi vinculado a um barbeiro. Peça ao administrador para vincular em Usuários.</div>';
   if(!A){
     const P=myPanel||{},n=k=>Number(P[k])||0;
     const tot=Math.round((n('ep')+n('pq'))*100)/100;
@@ -587,8 +591,7 @@ function renderMine(el){
      ${box('🔁 Taxa de retorno',numFmt(n('ret'))+'%','o ADM atualiza no fim do mês')}
      </div><p class="note" style="margin-top:12px">Total em reais (serviços extras + produtos): <b>${brl(tot)}</b></p></div>`;
   }
-  el.innerHTML=head+chartsHTML(mb?mb.id:'')+(A?'':`<div class="h2">Meus lançamentos</div><div id="all">${logList(myEntries,true)}</div>`);
-  if(!A)bindDel(el.querySelector('#all'),async()=>{await loadMine();await loadMyPanel();render()});
+  el.innerHTML=head+chartsHTML(mb?mb.id:'');
 }
 
 /* ---------- administrativo (A) ---------- */
