@@ -149,6 +149,7 @@ summary small{color:var(--mute);font-weight:600}
 .tht i{display:flex;align-items:center;justify-content:flex-end;height:100%;border-radius:999px;color:#fff;font-weight:800;font-size:12px;padding-right:9px;min-width:38px;transform-origin:left;animation:grow .9s cubic-bezier(.2,.8,.2,1) both}
 .coach{background:#fff8dc;border:1px dashed var(--gold);border-radius:12px;padding:12px 14px;font-weight:700;font-size:14px;line-height:1.45;margin-top:14px}
 .coach.big{margin:6px 0 0;padding:18px 16px;font-size:15px;text-align:center}
+.tot{padding:12px 0;border-top:1px solid var(--line)}
 .hero{text-align:center;border:2px solid var(--gold);background:linear-gradient(180deg,#fff6cf,#fff);padding:20px 14px}
 .hero .hk{font-size:11px;letter-spacing:2px;font-weight:800;color:var(--mute);text-transform:uppercase}
 .hero .crown{width:92px;margin:10px auto -24px;display:block;position:relative;z-index:2;animation:flt 3s ease-in-out infinite;filter:drop-shadow(0 4px 6px rgba(120,90,0,.35))}
@@ -182,6 +183,20 @@ const DEFMSG=['🤫 Boca de siri! O destaque do mês está no forno e ninguém p
 
 let sb=null,user=null,prof=null,cfg=null,services=[],barbers=[],months=[],ranks={},adminQ=[],evalsM=[],users=[],myEntries=[];
 let lb='',adminRecent=[];
+let panelMode='month',weeklyAll=[],launchMode='totals';
+const pad2=n=>String(n).padStart(2,'0');
+const dstr=d=>d.getFullYear()+'-'+pad2(d.getMonth()+1)+'-'+pad2(d.getDate());
+function weekStart(){const d=new Date();d.setHours(12,0,0,0);d.setDate(d.getDate()-((d.getDay()+6)%7));return d}
+const weekKey=()=>dstr(weekStart());
+function weekLabel(){const a=weekStart(),b=new Date(a);b.setDate(a.getDate()+6);const M=['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];return a.getMonth()===b.getMonth()?`${a.getDate()} a ${b.getDate()} de ${M[b.getMonth()]}`:`${a.getDate()} ${M[a.getMonth()]} a ${b.getDate()} ${M[b.getMonth()]}`}
+async function loadWeekly(){const{data,error}=await sb.from('weekly').select('*').eq('month',curKey());if(error){console.error(error);weeklyAll=[];return}weeklyAll=data||[]}
+const wval=(bid,k)=>weeklyAll.filter(r=>r.barber_id===bid&&r.kind===k&&r.week===weekKey()).reduce((a,r)=>a+Number(r.val||0),0);
+const wsum=(bid,k)=>weeklyAll.filter(r=>r.barber_id===bid&&r.kind===k).reduce((a,r)=>a+Number(r.val||0),0);
+function periodStats(){
+  const st=stats(curKey());
+  if(panelMode!=='week')return st;
+  return st.map(s=>({...s,ep:wval(s.id,'e'),sq:wval(s.id,'s'),pq:wval(s.id,'p'),rq:wval(s.id,'r')}));
+}
 let tab=null,vm=null,form={k:'e',s:'',q:1,m:''},preview=false,pvForce=null,splashSeen=false,demoM=null,evM=null,fltText='',authMode='in',hist={};
 
 /* ---------- datas ---------- */
@@ -293,9 +308,9 @@ async function openTab(t){
   tab=t;
   try{
     if(t==='total'){await loadRank(vm);if(prevKey()!==vm)await loadRank(prevKey())}
-    if(t==='mine')await loadRank(curKey());
+    if(t==='mine'){await loadRank(curKey());await loadWeekly()}
     if((t==='launch'||t==='mine')&&!isA())await loadMine();
-    if(t==='launch'&&isA())await loadAdminRecent();
+    if(t==='launch'&&isA()){await loadAdminRecent();await loadRank(curKey());await loadWeekly()}
     if(t==='mine')await loadMyPanel();
     if(t==='barbers')await loadAdmin();
     if(t==='users')await loadUsers();
@@ -518,11 +533,40 @@ function bindDel(el,after){
     if(error)return fail(error);await after();
   });
 }
+const modeSeg=()=>`<div class="seg" style="margin-bottom:14px"><button data-lm="totals" class="${launchMode==='totals'?'on':''}">🔄 Atualizar totais</button><button data-lm="add" class="${launchMode==='add'?'on':''}">➕ Somar lançamento</button></div>`;
+const bindMode=el=>el.querySelectorAll('[data-lm]').forEach(b=>b.onclick=()=>{launchMode=b.dataset.lm;render()});
+function renderTotals(el,mb){
+  const st=stats(curKey()).find(x=>x.id===mb.id)||{ep:0,sq:0,pq:0,rq:0};
+  const cats=[['e','✂️ Serviços extras',true,st.ep],['s','💳 Assinaturas',false,st.sq],['p','🧴 Produtos',true,st.pq],['r','📸 Reels',false,st.rq]];
+  const fmt=(m,v)=>m?brl(v):String(v);
+  const rows=cats.map(([k,l,m,cur])=>{
+    const w=wval(mb.id,k),sum=wsum(mb.id,k),diff=Math.round((cur-sum)*100)/100;
+    const chk=diff===0?'✅ as semanas batem com o mês':`⚠️ as semanas somam ${fmt(m,sum)} de ${fmt(m,cur)} do mês (${diff>0?'faltam '+fmt(m,diff):'passou '+fmt(m,-diff)})`;
+    const stp=m?'0.01':'1',inp=(id,v)=>`<input id="${id}" type="number" inputmode="decimal" step="${stp}" min="0" placeholder="0" value="${v?v:''}">`;
+    return `<div class="tot"><b>${l}</b><div class="g2"><div><label for="tm_${k}">No mês (total)</label>${inp('tm_'+k,cur)}</div><div><label for="tw_${k}">Nesta semana</label>${inp('tw_'+k,w)}</div></div><p class="note" style="margin:6px 0 0">${chk}</p></div>`;
+  }).join('');
+  el.innerHTML=`<div class="card">${modeSeg()}<b>Lançar para qual barbeiro?</b><select id="fb" style="margin-bottom:6px">${barbers.map(b=>`<option value="${esc(b.id)}" ${b.id===mb.id?'selected':''}>${esc(b.name)}</option>`).join('')}</select>
+   <p class="note">Digite o <b>total do mês</b> e o valor de <b>esta semana (${weekLabel()})</b>. Não precisa fazer conta: o app calcula a diferença sozinho. Quando o mês vira, a semana recomeça: lance só os dias do mês novo, para a soma das semanas bater com o total do mês.</p>
+   ${rows}<button class="btn gold" id="tsave">Salvar</button></div>`;
+  el.querySelector('#fb').onchange=e=>{lb=e.target.value;render()};
+  bindMode(el);
+  on(el,'tsave',async()=>{
+    const X=cats.map(([k,l,m,cur])=>{const rd=v=>m?Math.round(dec(v)*100)/100:Math.round(dec(v));return{k,l,m,cur,nm:rd(el.querySelector('#tm_'+k).value),nw:rd(el.querySelector('#tw_'+k).value)}});
+    const bad=X.find(x=>x.nw>x.nm);
+    if(bad){toast('Em '+bad.l.replace(/^\S+\s/,'')+', a semana não pode ser maior que o mês');return}
+    const rowsE=[],rowsW=[];
+    X.forEach(x=>{const d=Math.round((x.nm-x.cur)*100)/100;if(d)rowsE.push({barber_id:mb.id,month:curKey(),kind:x.k,qty:x.m?0:d,amount:x.m?d:0,adj:true});rowsW.push({barber_id:mb.id,month:curKey(),week:weekKey(),kind:x.k,val:x.nw})});
+    if(rowsE.length){const{error}=await sb.from('entries').insert(rowsE);if(error)return fail(error)}
+    const{error:e2}=await sb.from('weekly').upsert(rowsW,{onConflict:'barber_id,month,week,kind'});if(e2)return fail(e2);
+    await loadRank(curKey());await loadWeekly();render();toast('Salvo ✅');
+  });
+}
 function renderLaunch(el){
   const A=isA()&&!preview;
   const mb=A?(barbers.find(b=>b.id===lb)||barbers[0]||null):(myBarber()||(preview?{id:'preview'}:null));
   if(A&&!mb){el.innerHTML='<div class="card note">Cadastre um barbeiro em 👥 Barbeiros primeiro.</div>';return}
   if(A)lb=mb.id;
+  if(A&&launchMode==='totals'){renderTotals(el,mb);return}
   const ents=A?adminRecent:myEntries;
   if(!mb){
     const free=barbers.filter(b=>!b.user_id);
@@ -537,7 +581,7 @@ function renderLaunch(el){
   const kinds=[['e','✂️ Serviço extra'],['s','💳 Assinatura'],['p','🧴 Produto'],['r','📸 Reel']];
   const money=form.k==='e'||form.k==='p';
   const lab=form.k==='e'?'Valor dos serviços extras (R$)':form.k==='p'?'Valor vendido em produtos (R$)':form.k==='s'?'Quantidade de assinaturas':'Quantidade de reels';
-  el.innerHTML=`<div class="card">${A?`<b>Lançar para qual barbeiro?</b><select id="fb" style="margin-bottom:12px">${barbers.map(b=>`<option value="${esc(b.id)}" ${b.id===mb.id?'selected':''}>${esc(b.name)}</option>`).join('')}</select>`:''}<b>${A?'O que ele fez?':'O que você fez?'}</b>
+  el.innerHTML=`<div class="card">${A?modeSeg()+`<b>Lançar para qual barbeiro?</b><select id="fb" style="margin-bottom:12px">${barbers.map(b=>`<option value="${esc(b.id)}" ${b.id===mb.id?'selected':''}>${esc(b.name)}</option>`).join('')}</select>`:''}<b>${A?'O que ele fez?':'O que você fez?'}</b>
    <div class="seg">${kinds.map(([k,l])=>`<button data-k="${k}" class="${form.k===k?'on':''}">${l}</button>`).join('')}</div>
    <label for="fq">${lab}</label>${money?`<input id="fq" type="number" inputmode="decimal" step="0.01" min="0" placeholder="Ex.: 45,00" value="${esc(form.m||'')}">`:`<input id="fq" type="number" inputmode="numeric" min="1" max="50" value="${form.q}">`}
    <button class="btn gold" id="fsend">Enviar lançamento</button></div>
@@ -546,6 +590,7 @@ function renderLaunch(el){
   el.querySelector('#fq').oninput=e=>{if(money)form.m=e.target.value;else form.q=Math.max(1,Math.min(50,num(e.target.value)||1))};
   const refresh=async()=>{if(A){await loadAdminRecent();await loadRank(curKey())}else await loadMine()};
   const fb=el.querySelector('#fb');if(fb)fb.onchange=async()=>{lb=fb.value;await loadAdminRecent();render()};
+  bindMode(el);
   bindDel(el.querySelector('#recent'),async()=>{await refresh();render()});
   on(el,'fsend',async()=>{
     if(preview){toast('Prévia: não envia de verdade');return}
@@ -586,7 +631,7 @@ const NOCHART='<div class="note" style="text-align:center;padding:20px 0">Ainda 
 const chartBox=(ic,t,sub,body,ex)=>`<div class="card chart"><div class="ct">${ic} ${t}</div><div class="cs">${sub}</div>${body}${ex||''}</div>`;
 function chartsHTML(meId){
   coachOn=!isA()||preview;
-  const st=stats(curKey());
+  const st=periodStats();
   if(!st.length)return '<div class="card note">Sem dados ainda.</div>';
   const by=f=>[...st].sort((a,b)=>f(b)-f(a)||a.name.localeCompare(b.name));
   const me=x=>x.id===meId?' me':'';
@@ -614,20 +659,22 @@ function renderMine(el){
   let head='';
   if(!A&&!mb)head='<div class="card note">Seu nome ainda não foi vinculado a um barbeiro. Peça ao administrador para vincular em Usuários.</div>';
   if(!A){
-    const P=myPanel||{},n=k=>Number(P[k])||0;
+    const P0=myPanel||{},P=(panelMode==='week'&&mb)?{...P0,ep:wval(mb.id,'e'),sq:wval(mb.id,'s'),pq:wval(mb.id,'p'),rq:wval(mb.id,'r')}:P0,n=k=>Number(P[k])||0;
     const tot=Math.round((n('ep')+n('pq'))*100)/100;
     const box=(t,v,sm)=>`<div class="note">${t}<br><b style="font-size:20px;color:var(--ink)">${v}</b>${sm?`<br><small>${sm}</small>`:''}</div>`;
-    head=`<div class="card"><b>Seu painel de ${esc(mlabel(curKey()))}</b>
+    head=`<div class="card"><b>Seu painel · ${panelMode==='week'?'esta semana ('+weekLabel()+')':esc(mlabel(curKey()))}</b>
      <div class="g2" style="margin-top:12px">
-     ${box('✂️ Serviços extras',brl(n('ep')),'faturado no mês')}
+     ${box('✂️ Serviços extras',brl(n('ep')),(panelMode==='week'?'faturado na semana':'faturado no mês'))}
      ${box('💳 Assinaturas',n('sq')+' venda'+(n('sq')===1?'':'s'),'assinaturas vendidas')}
-     ${box('🧴 Produtos',brl(n('pq')),'vendido no mês')}
+     ${box('🧴 Produtos',brl(n('pq')),(panelMode==='week'?'vendido na semana':'vendido no mês'))}
      ${box('📸 Metagram',n('rq')+' reel'+(n('rq')===1?'':'s'),'reels postados')}
      ${box('🏅 Pódium',numFmt(n('pod'))+'%','o ADM atualiza no fim do mês')}
      ${box('🔁 Taxa de retorno',numFmt(n('ret'))+'%','o ADM atualiza no fim do mês')}
      </div><p class="note" style="margin-top:12px">Total em reais (serviços extras + produtos): <b>${brl(tot)}</b></p></div>`;
   }
-  el.innerHTML=head+chartsHTML(mb?mb.id:'');
+  const tg=`<div class="seg" style="margin:0 0 14px"><button data-pm="month" class="${panelMode==='month'?'on':''}">📅 Mês inteiro</button><button data-pm="week" class="${panelMode==='week'?'on':''}">🗓 Esta semana · ${weekLabel()}</button></div>${panelMode==='week'?'<p class="note" style="margin:-6px 0 14px">Pódium e Taxa de retorno são sempre do mês.</p>':''}`;
+  el.innerHTML=tg+head+chartsHTML(mb?mb.id:'');
+  el.querySelectorAll('[data-pm]').forEach(b=>b.onclick=()=>{panelMode=b.dataset.pm;render()});
 }
 
 /* ---------- administrativo (A) ---------- */
