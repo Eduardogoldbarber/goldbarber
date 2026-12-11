@@ -437,6 +437,20 @@ function bindRel(el){
   });
   on(el,'relpv',()=>{if(!winnerOf(vm)){toast('Ainda não há pontos neste mês');return}demoM=vm;render()});
 }
+function waText(m){
+  const st=stats(m),md=['🥇','🥈','🥉'];
+  const blk=(t,f,fmt)=>{const l=st.filter(x=>f(x)>0).sort((a,b)=>f(b)-f(a)||a.name.localeCompare(b.name));
+    return `*${t}*\n`+(l.length?l.map((x,i)=>`${md[i]||(i+1)+'º'} ${x.name} - ${fmt(f(x))}`).join('\n'):'Sem lançamentos ainda')};
+  const q=u=>v=>v+' '+u;
+  return `🏆 *Ranking Alta Performance - ${mlabel(m)}*\n\n`+[
+    blk('✂️ Serviços Extras',x=>x.ep,brl),
+    blk('🧴 Produtos',x=>x.pq,brl),
+    blk('💳 Assinaturas',x=>x.sq,q('vendas')),
+    blk('📸 Metagram',x=>x.rq,q('reels'))
+  ].join('\n\n');
+}
+function waCard(){return `<div class="card"><b>Enviar ranking no WhatsApp</b><p class="note">Resumo de Serviços Extras, Produtos, Assinaturas e Metagram de ${esc(mlabel(vm))}. Abre o WhatsApp e você escolhe o grupo.</p><button class="btn small" id="wabtn" style="background:#25D366;color:#fff;width:100%;padding:12px">💬 Enviar pro grupo no WhatsApp</button></div>`}
+function bindWa(el){const b=el.querySelector('#wabtn');if(b)b.onclick=()=>{window.open('https://wa.me/?text='+encodeURIComponent(waText(vm)),'_blank')}}
 function renderRank(el,k,adm){
   const d=ranks[vm];
   if(!d){el.innerHTML='<div class="card note">Carregando…</div>';return}
@@ -464,9 +478,9 @@ function renderRank(el,k,adm){
   const win=(vm!==curKey()&&WN&&k==='total')?`<div class="banner">🎉 Destaque de ${esc(mlabel(vm))}: <b>${esc(WN.name)}</b>!</div>`:'';
   const curLock=bview?renderLock(curKey()):'';
   const calcH=bview?`<div class="h2">Como foi o cálculo de ${esc(mlabel(vm))}</div>`:'';
-  el.innerHTML=heroPrev()+curLock+(adm&&k==='total'?relCard()+changeCard():'')+calcH+ban+win+`<div class="podium">${pod}</div>${rows?`<div class="h2">Classificação geral</div><input id="flt" placeholder="🔎 Filtrar barbeiro" value="${esc(fltText)}" style="margin-bottom:6px"><div id="rows">${rows}</div>`:''}${extra}${hallHTML(adm)}`;
+  el.innerHTML=heroPrev()+curLock+(adm&&k==='total'?waCard()+relCard()+changeCard():'')+calcH+ban+win+`<div class="podium">${pod}</div>${rows?`<div class="h2">Classificação geral</div><input id="flt" placeholder="🔎 Filtrar barbeiro" value="${esc(fltText)}" style="margin-bottom:6px"><div id="rows">${rows}</div>`:''}${extra}${hallHTML(adm)}`;
   bindWins(el);
-  if(adm&&k==='total'){bindRel(el);bindChange(el)}
+  if(adm&&k==='total'){bindRel(el);bindChange(el);bindWa(el)}
   const fl=el.querySelector('#flt');
   if(fl){const ap=()=>{const q=fl.value.trim().toLowerCase();fltText=fl.value;el.querySelectorAll('#rows .row').forEach(r=>{r.style.display=(!q||(r.dataset.nm||'').includes(q))?'':'none'})};fl.oninput=ap;ap()}
 }
