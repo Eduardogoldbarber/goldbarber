@@ -540,13 +540,12 @@ function renderTotals(el,mb){
   const cats=[['e','✂️ Serviços extras',true,st.ep],['s','💳 Assinaturas',false,st.sq],['p','🧴 Produtos',true,st.pq],['r','📸 Reels',false,st.rq]];
   const fmt=(m,v)=>m?brl(v):String(v);
   const rows=cats.map(([k,l,m,cur])=>{
-    const w=wval(mb.id,k),sum=wsum(mb.id,k),diff=Math.round((cur-sum)*100)/100;
-    const chk=diff===0?'✅ as semanas batem com o mês':`⚠️ as semanas somam ${fmt(m,sum)} de ${fmt(m,cur)} do mês (${diff>0?'faltam '+fmt(m,diff):'passou '+fmt(m,-diff)})`;
+    const w=wval(mb.id,k);
     const stp=m?'0.01':'1',inp=(id,v)=>`<input id="${id}" type="number" inputmode="decimal" step="${stp}" min="0" placeholder="0" value="${v?v:''}">`;
-    return `<div class="tot"><b>${l}</b><div class="g2"><div><label for="tm_${k}">No mês (total)</label>${inp('tm_'+k,cur)}</div><div><label for="tw_${k}">Nesta semana</label>${inp('tw_'+k,w)}</div></div><p class="note" style="margin:6px 0 0">${chk}</p></div>`;
+    return `<div class="tot"><b>${l}</b><div class="g2"><div><label for="tm_${k}">No mês (total)</label>${inp('tm_'+k,cur)}</div><div><label for="tw_${k}">Nesta semana</label>${inp('tw_'+k,w)}</div></div></div>`;
   }).join('');
   el.innerHTML=`<div class="card">${modeSeg()}<b>Lançar para qual barbeiro?</b><select id="fb" style="margin-bottom:6px">${barbers.map(b=>`<option value="${esc(b.id)}" ${b.id===mb.id?'selected':''}>${esc(b.name)}</option>`).join('')}</select>
-   <p class="note">Digite o <b>total do mês</b> e o valor de <b>esta semana (${weekLabel()})</b>. Não precisa fazer conta: o app calcula a diferença sozinho. Quando o mês vira, a semana recomeça: lance só os dias do mês novo, para a soma das semanas bater com o total do mês.</p>
+   <p class="note">Digite o <b>total do mês</b> e o valor de <b>esta semana (${weekLabel()})</b>. O que você digitar é exatamente o que os barbeiros vão ver. Nada é somado: o mês e a semana são números independentes (a semana é só uma parte do mês).</p>
    ${rows}<button class="btn gold" id="tsave">Salvar</button></div>`;
   el.querySelector('#fb').onchange=e=>{lb=e.target.value;render()};
   bindMode(el);
