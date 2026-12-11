@@ -437,21 +437,21 @@ function bindRel(el){
   });
   on(el,'relpv',()=>{if(!winnerOf(vm)){toast('Ainda não há pontos neste mês');return}demoM=vm;render()});
 }
-function waData(m){
-  const st=stats(m);
+function waData(m,wk){
+  const st=wk?stats(m).map(s=>({...s,ep:wval(s.id,'e'),sq:wval(s.id,'s'),pq:wval(s.id,'p'),rq:wval(s.id,'r')})):stats(m);
   const blk=(t,f,fmt)=>({t,l:st.filter(x=>f(x)>0).sort((a,b)=>f(b)-f(a)||a.name.localeCompare(b.name)).map(x=>[x.name,fmt(f(x))])});
   return [blk('✂️ Serviços Extras',x=>x.ep,brl),blk('🧴 Produtos',x=>x.pq,brl),blk('💳 Assinaturas',x=>x.sq,v=>v+(v===1?' venda':' vendas')),blk('📸 Metagram',x=>x.rq,v=>v+(v===1?' reel':' reels'))];
 }
-function waImage(m){
+function waImage(m,wk){
   return new Promise(res=>{
-    const B=waData(m),W=1080,PAD=50,CW=(W-PAD*3)/2,FONT='-apple-system,Segoe UI,Roboto,Helvetica,Arial,"Apple Color Emoji","Noto Color Emoji",sans-serif';
+    const B=waData(m,wk),W=1080,PAD=50,CW=(W-PAD*3)/2,FONT='-apple-system,Segoe UI,Roboto,Helvetica,Arial,"Apple Color Emoji","Noto Color Emoji",sans-serif';
     const rowH=62,head=220,boxH=r=>110+Math.max(1,Math.min(r,8))*rowH+20;
     const h1=Math.max(boxH(B[0].l.length),boxH(B[1].l.length)),h2=Math.max(boxH(B[2].l.length),boxH(B[3].l.length));
     const H=head+h1+30+h2+90,c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');
     let g=x.createLinearGradient(0,0,0,H);g.addColorStop(0,'#17140c');g.addColorStop(1,'#050505');x.fillStyle=g;x.fillRect(0,0,W,H);
     x.textAlign='center';x.fillStyle='#e8c25a';x.font='700 70px '+FONT;x.fillText('🏆',W/2,100);
-    x.fillStyle='#f0cf6e';x.font='800 48px '+FONT;x.fillText('RANKING ALTA PERFORMANCE',W/2,150);
-    x.fillStyle='#bdb7a6';x.font='600 32px '+FONT;x.fillText(mlabel(m),W/2,194);
+    x.fillStyle='#f0cf6e';x.font='800 48px '+FONT;x.fillText(wk?'RANKING DA SEMANA':'RANKING ALTA PERFORMANCE',W/2,150);
+    x.fillStyle='#bdb7a6';x.font='600 32px '+FONT;x.fillText(wk?'Semana de '+weekLabel():mlabel(m),W/2,194);
     const md=['🥇','🥈','🥉'],rr=(X,Y,w,h,r)=>{x.beginPath();x.moveTo(X+r,Y);x.arcTo(X+w,Y,X+w,Y+h,r);x.arcTo(X+w,Y+h,X,Y+h,r);x.arcTo(X,Y+h,X,Y,r);x.arcTo(X,Y,X+w,Y,r);x.closePath()};
     const draw=(b,X,Y,h)=>{
       rr(X,Y,CW,h,26);x.fillStyle='#1d1a12';x.fill();x.strokeStyle='#5a4a1c';x.lineWidth=2;x.stroke();
@@ -473,15 +473,18 @@ function waImage(m){
     c.toBlob(bl=>res(bl),'image/png');
   });
 }
-function waCard(){return `<div class="card"><b>Foto do ranking</b><p class="note">Serviços Extras, Produtos, Assinaturas e Metagram de ${esc(mlabel(vm))}, numa imagem só.</p><img id="waprev" alt="Ranking" style="display:none;width:100%;border-radius:12px;margin-bottom:10px"><button class="btn gold small" id="wabtn" style="width:100%;padding:12px">💾 Salvar rank</button><p class="note" style="margin:8px 0 0">Se a foto abrir em tela cheia, segure o dedo nela e escolha "Salvar na galeria".</p></div>`}
+let waWk=false;
+function waCard(){const cur=vm===curKey();if(!cur)waWk=false;return `<div class="card"><b>Foto do ranking</b>${cur?`<div class="seg" style="margin:10px 0"><button data-wm="m" class="${waWk?'':'on'}">📅 Mês</button><button data-wm="w" class="${waWk?'on':''}">🗓️ Semana</button></div>`:''}<p class="note" id="wanote"></p><img id="waprev" alt="Ranking" style="display:none;width:100%;border-radius:12px;margin-bottom:10px"><button class="btn gold small" id="wabtn" style="width:100%;padding:12px">💾 Salvar rank</button><p class="note" style="margin:8px 0 0">Se a foto abrir em tela cheia, segure o dedo nela e escolha "Salvar na galeria".</p></div>`}
 function bindWa(el){
   const b=el.querySelector('#wabtn');if(!b)return;
   let blob=null;const month=vm;
-  const prep=async()=>{blob=await waImage(month);const im=el.querySelector('#waprev');if(im&&blob){im.src=URL.createObjectURL(blob);im.style.display='block'}};
+  const note=()=>{const n=el.querySelector('#wanote');if(n)n.textContent=waWk?'Só o que foi feito nesta semana ('+weekLabel()+'). Use no sábado para a premiação da meta.':'Serviços Extras, Produtos, Assinaturas e Metagram de '+mlabel(month)+', numa imagem só.'};
+  const prep=async()=>{note();blob=null;const im=el.querySelector('#waprev');if(im)im.style.display='none';blob=await waImage(month,waWk);if(im&&blob){im.src=URL.createObjectURL(blob);im.style.display='block'}};
+  el.querySelectorAll('[data-wm]').forEach(x=>x.onclick=()=>{waWk=x.dataset.wm==='w';el.querySelectorAll('[data-wm]').forEach(y=>y.classList.toggle('on',y===x));prep()});
   prep();
   b.onclick=async()=>{
     if(!blob)await prep();
-    const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='ranking-'+month+'.png';document.body.appendChild(a);a.click();a.remove();
+    const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=(waWk?'ranking-semana-'+weekKey():'ranking-'+month)+'.png';document.body.appendChild(a);a.click();a.remove();
     toast('Foto salva ✅ Agora é só enviar no WhatsApp');
   };
 }
