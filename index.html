@@ -437,20 +437,58 @@ function bindRel(el){
   });
   on(el,'relpv',()=>{if(!winnerOf(vm)){toast('Ainda não há pontos neste mês');return}demoM=vm;render()});
 }
-function waText(m){
-  const st=stats(m),md=['🥇','🥈','🥉'];
-  const blk=(t,f,fmt)=>{const l=st.filter(x=>f(x)>0).sort((a,b)=>f(b)-f(a)||a.name.localeCompare(b.name));
-    return `*${t}*\n`+(l.length?l.map((x,i)=>`${md[i]||(i+1)+'º'} ${x.name} - ${fmt(f(x))}`).join('\n'):'Sem lançamentos ainda')};
-  const q=u=>v=>v+' '+u;
-  return `🏆 *Ranking Alta Performance - ${mlabel(m)}*\n\n`+[
-    blk('✂️ Serviços Extras',x=>x.ep,brl),
-    blk('🧴 Produtos',x=>x.pq,brl),
-    blk('💳 Assinaturas',x=>x.sq,q('vendas')),
-    blk('📸 Metagram',x=>x.rq,q('reels'))
-  ].join('\n\n');
+function waData(m){
+  const st=stats(m);
+  const blk=(t,f,fmt)=>({t,l:st.filter(x=>f(x)>0).sort((a,b)=>f(b)-f(a)||a.name.localeCompare(b.name)).map(x=>[x.name,fmt(f(x))])});
+  return [blk('✂️ Serviços Extras',x=>x.ep,brl),blk('🧴 Produtos',x=>x.pq,brl),blk('💳 Assinaturas',x=>x.sq,v=>v+(v===1?' venda':' vendas')),blk('📸 Metagram',x=>x.rq,v=>v+(v===1?' reel':' reels'))];
 }
-function waCard(){return `<div class="card"><b>Enviar ranking no WhatsApp</b><p class="note">Resumo de Serviços Extras, Produtos, Assinaturas e Metagram de ${esc(mlabel(vm))}. Abre o WhatsApp e você escolhe o grupo.</p><button class="btn small" id="wabtn" style="background:#25D366;color:#fff;width:100%;padding:12px">💬 Enviar pro grupo no WhatsApp</button></div>`}
-function bindWa(el){const b=el.querySelector('#wabtn');if(b)b.onclick=()=>{window.open('https://wa.me/?text='+encodeURIComponent(waText(vm)),'_blank')}}
+function waImage(m){
+  return new Promise(res=>{
+    const B=waData(m),W=1080,PAD=50,CW=(W-PAD*3)/2,FONT='-apple-system,Segoe UI,Roboto,Helvetica,Arial,"Apple Color Emoji","Noto Color Emoji",sans-serif';
+    const rowH=62,head=220,boxH=r=>110+Math.max(1,Math.min(r,8))*rowH+20;
+    const h1=Math.max(boxH(B[0].l.length),boxH(B[1].l.length)),h2=Math.max(boxH(B[2].l.length),boxH(B[3].l.length));
+    const H=head+h1+30+h2+90,c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');
+    let g=x.createLinearGradient(0,0,0,H);g.addColorStop(0,'#17140c');g.addColorStop(1,'#050505');x.fillStyle=g;x.fillRect(0,0,W,H);
+    x.textAlign='center';x.fillStyle='#e8c25a';x.font='700 70px '+FONT;x.fillText('🏆',W/2,100);
+    x.fillStyle='#f0cf6e';x.font='800 48px '+FONT;x.fillText('RANKING ALTA PERFORMANCE',W/2,150);
+    x.fillStyle='#bdb7a6';x.font='600 32px '+FONT;x.fillText(mlabel(m),W/2,194);
+    const md=['🥇','🥈','🥉'],rr=(X,Y,w,h,r)=>{x.beginPath();x.moveTo(X+r,Y);x.arcTo(X+w,Y,X+w,Y+h,r);x.arcTo(X+w,Y+h,X,Y+h,r);x.arcTo(X,Y+h,X,Y,r);x.arcTo(X,Y,X+w,Y,r);x.closePath()};
+    const draw=(b,X,Y,h)=>{
+      rr(X,Y,CW,h,26);x.fillStyle='#1d1a12';x.fill();x.strokeStyle='#5a4a1c';x.lineWidth=2;x.stroke();
+      x.textAlign='left';x.fillStyle='#f0cf6e';x.font='800 34px '+FONT;x.fillText(b.t,X+28,Y+56);
+      x.fillStyle='#3a3118';x.fillRect(X+28,Y+76,CW-56,2);
+      if(!b.l.length){x.fillStyle='#8d8774';x.font='500 28px '+FONT;x.fillText('Sem lançamentos ainda',X+28,Y+130);return}
+      b.l.slice(0,8).forEach((r,i)=>{
+        const y=Y+125+i*rowH;x.textAlign='left';x.font='400 34px '+FONT;x.fillStyle='#fff';
+        if(i<3)x.fillText(md[i],X+26,y);else{x.font='700 28px '+FONT;x.fillStyle='#8d8774';x.fillText((i+1)+'º',X+30,y)}
+        x.fillStyle=i===0?'#ffffff':'#e6e2d6';x.font=(i===0?'800':'600')+' 29px '+FONT;
+        x.font='800 29px '+FONT;const vw=x.measureText(r[1]).width;x.font=(i===0?'800':'600')+' 29px '+FONT;
+        let nm=r[0];const mx=CW-84-26-vw-34;while(x.measureText(nm).width>mx&&nm.length>3)nm=nm.slice(0,-1);if(nm!==r[0])nm=nm.trim()+'…';
+        x.fillText(nm,X+84,y);
+        x.textAlign='right';x.fillStyle=i===0?'#f0cf6e':'#cfc9b6';x.font='800 29px '+FONT;x.fillText(r[1],X+CW-26,y);
+      });
+    };
+    draw(B[0],PAD,head,h1);draw(B[1],PAD*2+CW,head,h1);draw(B[2],PAD,head+h1+30,h2);draw(B[3],PAD*2+CW,head+h1+30,h2);
+    x.textAlign='center';x.fillStyle='#8d8774';x.font='500 24px '+FONT;x.fillText('Alta Performance Gold Barber',W/2,H-34);
+    c.toBlob(bl=>res(bl),'image/png');
+  });
+}
+function waCard(){return `<div class="card"><b>Enviar ranking no WhatsApp (foto)</b><p class="note">Gera uma imagem com Serviços Extras, Produtos, Assinaturas e Metagram de ${esc(mlabel(vm))}. Abre o WhatsApp para você escolher o grupo.</p><img id="waprev" alt="" style="display:none;width:100%;border-radius:12px;margin-bottom:10px"><button class="btn small" id="wabtn" style="background:#25D366;color:#fff;width:100%;padding:12px">📷 Gerar foto e enviar no WhatsApp</button></div>`}
+function bindWa(el){
+  const b=el.querySelector('#wabtn');if(!b)return;
+  let blob=null,month=vm;
+  const prep=async()=>{blob=await waImage(month);const im=el.querySelector('#waprev');if(im&&blob){im.src=URL.createObjectURL(blob);im.style.display='block'}};
+  prep();
+  b.onclick=async()=>{
+    if(!blob)await prep();
+    const f=new File([blob],'ranking-'+month+'.png',{type:'image/png'});
+    try{
+      if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f],title:'Ranking Alta Performance'});return}
+    }catch(e){if(e&&e.name==='AbortError')return}
+    const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='ranking-'+month+'.png';document.body.appendChild(a);a.click();a.remove();
+    toast('Foto salva. Abra o WhatsApp e envie pela galeria.');
+  };
+}
 function renderRank(el,k,adm){
   const d=ranks[vm];
   if(!d){el.innerHTML='<div class="card note">Carregando…</div>';return}
