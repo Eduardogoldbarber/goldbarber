@@ -473,20 +473,16 @@ function waImage(m){
     c.toBlob(bl=>res(bl),'image/png');
   });
 }
-function waCard(){return `<div class="card"><b>Enviar ranking no WhatsApp (foto)</b><p class="note">Gera uma imagem com Serviços Extras, Produtos, Assinaturas e Metagram de ${esc(mlabel(vm))}. Abre o WhatsApp para você escolher o grupo.</p><img id="waprev" alt="" style="display:none;width:100%;border-radius:12px;margin-bottom:10px"><button class="btn small" id="wabtn" style="background:#25D366;color:#fff;width:100%;padding:12px">📷 Gerar foto e enviar no WhatsApp</button></div>`}
+function waCard(){return `<div class="card"><b>Foto do ranking</b><p class="note">Serviços Extras, Produtos, Assinaturas e Metagram de ${esc(mlabel(vm))}, numa imagem só.</p><img id="waprev" alt="Ranking" style="display:none;width:100%;border-radius:12px;margin-bottom:10px"><button class="btn gold small" id="wabtn" style="width:100%;padding:12px">💾 Salvar rank</button><p class="note" style="margin:8px 0 0">Se a foto abrir em tela cheia, segure o dedo nela e escolha "Salvar na galeria".</p></div>`}
 function bindWa(el){
   const b=el.querySelector('#wabtn');if(!b)return;
-  let blob=null,month=vm;
+  let blob=null;const month=vm;
   const prep=async()=>{blob=await waImage(month);const im=el.querySelector('#waprev');if(im&&blob){im.src=URL.createObjectURL(blob);im.style.display='block'}};
   prep();
   b.onclick=async()=>{
     if(!blob)await prep();
-    const f=new File([blob],'ranking-'+month+'.png',{type:'image/png'});
-    try{
-      if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f],title:'Ranking Alta Performance'});return}
-    }catch(e){if(e&&e.name==='AbortError')return}
     const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='ranking-'+month+'.png';document.body.appendChild(a);a.click();a.remove();
-    toast('Foto salva. Abra o WhatsApp e envie pela galeria.');
+    toast('Foto salva ✅ Agora é só enviar no WhatsApp');
   };
 }
 function renderRank(el,k,adm){
