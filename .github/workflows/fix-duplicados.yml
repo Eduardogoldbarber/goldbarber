@@ -1,0 +1,16 @@
+name: Limpar lancamentos duplicados (uma vez)
+on:
+  workflow_dispatch:
+jobs:
+  fix:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Apagar duplicados de servico extra e mostrar totais
+        env:
+          T: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: |
+          q() { jq -n --arg q "$1" '{query:$q}' | curl -sS -X POST "https://api.supabase.com/v1/projects/qppralqvyfssoaclycjh/database/query" -H "Authorization: Bearer $T" -H "Content-Type: application/json" -d @-; echo; }
+          echo "== apagando duplicados de extras (kind e, mesmo barbeiro/valor, ate 5s de diferenca) =="
+          q "with d as (select id, created_at - lag(created_at) over (partition by barber_id, kind, month, qty, amount, adj order by created_at) gap from entries where kind='e' and adj) delete from entries where id in (select id from d where gap < interval '5 seconds') returning barber_id, kind, qty, amount, created_at"
+          echo "== totais depois =="
+          q "select b.name, e.kind, sum(e.qty) qty, sum(e.amount) amount from entries e join barbers b on b.id=e.barber_id where e.month='2026-12' group by 1,2 order by 1,2"
